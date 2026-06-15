@@ -1,0 +1,25 @@
+services:
+  copper-bot:
+    build: .
+    container_name: copper-price-bot
+    restart: unless-stopped
+    
+    volumes:
+      - ./copper.db:/app/copper.db
+      - ./logs:/app/logs
+    
+    environment:
+      - API_KEY=${API_KEY}
+      - NODE_ENV=production
+      - DATABASE_PATH=/app/copper.db
+    
+    # Bun runs faster with these settings
+    init: true
+    stop_grace_period: 30s
+    
+    networks:
+      - copper-network
+
+networks:
+  copper-network:
+    driver: bridge

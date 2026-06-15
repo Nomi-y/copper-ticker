@@ -1,0 +1,17 @@
+{
+  "name": "ea-nasir",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "axios": "^1.17.0",
+    "discord.js": "^14.26.4",
+    "sqlite": "^5.1.1"
+  }
+}
