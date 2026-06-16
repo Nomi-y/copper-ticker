@@ -6,7 +6,6 @@ services:
     
     volumes:
       - ./copper.db:/app/copper.db
-      - ./logs:/app/logs
     
     environment:
       - API_KEY=${API_KEY}
