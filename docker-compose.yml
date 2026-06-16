@@ -6,9 +6,11 @@ services:
     
     volumes:
       - ./copper.db:/app/copper.db
-    
+
+    # TOKEN and CLIENT_ID are read from .env and required at startup.
+    env_file:
+      - .env
     environment:
-      - API_KEY=${API_KEY}
       - NODE_ENV=production
       - DATABASE_PATH=/app/copper.db
     

@@ -1,4 +1,3 @@
-import { env } from 'bun'
 import { Client, Events, GatewayIntentBits, REST, Routes } from 'discord.js'
 import { commands } from './commands/commands'
 import { startCopperTicker } from './modules/copper_ticker'
@@ -50,4 +49,4 @@ export function getClient() {
     return client
 }
 
-const ticker = startCopperTicker(client)
+startCopperTicker(client)

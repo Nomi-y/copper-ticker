@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import type { PricePoint } from "./CopperData";
 import { PriceClient } from "./copperPrice";
-import { isSameDay, lastDayOfMonth } from "date-fns";
+import { isSameDay } from "date-fns";
 
 export class CopperDb {
 
@@ -10,7 +10,7 @@ export class CopperDb {
     constructor() {
         console.log('Initializing Database');
 
-        const db = new Database('copper.db')
+        const db = new Database(process.env.DATABASE_PATH || 'copper.db')
         db.run(`
                CREATE TABLE IF NOT EXISTS copper_subscriptions (
                    channel_id TEXT PRIMARY KEY,
@@ -21,21 +21,15 @@ export class CopperDb {
         db.run(`
                CREATE TABLE IF NOT EXISTS copper_hist (
                    date TEXT PRIMARY KEY,
-                   usd_per_pound INTEGER
+                   usd_per_pound REAL
                )
                `)
         this._db = db
 
-        try {
-            console.log('Adding recent records...');
-
-            const pricehist = PriceClient.getCopperData().then(p => {
-                this.addPricePoints(p.serie)
-            })
-        } catch (err) {
-            console.error(err)
-        }
-
+        console.log('Adding recent records...');
+        PriceClient.getCopperData()
+            .then(p => this.addPricePoints(p.serie))
+            .catch(err => console.error('Failed to load initial price history:', err))
     }
 
     db() {

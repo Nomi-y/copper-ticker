@@ -1,16 +1,5 @@
-export function getPriceTrend(serie: PricePoint[]): string {
-    if (serie.length < 2) return "0.00%";
-
-    const firstPrice = serie[serie.length - 1]?.valor;
-    const lastPrice = serie[0]?.valor;
-    const change = ((lastPrice! - firstPrice!) / firstPrice!) * 100;
-    const sign = change >= 0 ? "▲ +" : "▼ ";
-
-    return `${sign}${change.toFixed(2)}%`;
-}
-
 import axios from "axios"
-import { isCopperPriceResponse, type CopperData, type PricePoint } from "./CopperData";
+import { isCopperPriceResponse, type CopperData } from "./CopperData";
 
 export const PriceClient = {
     async getCopperData(): Promise<CopperData> {

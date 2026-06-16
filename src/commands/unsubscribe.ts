@@ -1,5 +1,6 @@
 import { ChatInputCommandInteraction, MessageFlags, SlashCommandBuilder, type CommandInteraction } from "discord.js";
 import type { BotCommand } from "./BotCommand";
+import { copperdb } from "../modules/copperdb";
 
 const data = new SlashCommandBuilder()
     .setName('unsubscribe')
@@ -28,7 +29,4 @@ use \`/subscribe\` to get daily updates or \`/copper\` to get the current price.
         }
     }
 }
-
-
-import { copperdb } from "../modules/copperdb"; import { tickChannel } from "../modules/copper_ticker";
 
