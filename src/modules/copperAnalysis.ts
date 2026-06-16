@@ -1,5 +1,5 @@
 import type { PricePoint } from "./CopperData";
-import { copperdb } from "./copperdb";
+import { copperdb, type CopperDb } from "./copperdb";
 
 /** Number of price points (trading days) used for each summary window. */
 export const WEEK_DAYS = 7;
@@ -63,21 +63,21 @@ export function lowPrice(points: PricePoint[]): number {
 // --- Database-backed convenience helpers ---------------------------------
 
 /** Summary stats over roughly the last week of stored prices. */
-export function weeklyStats(): PriceStats | undefined {
-    return analyzePrices(copperdb.getRecentPrices(WEEK_DAYS));
+export function weeklyStats(db: CopperDb = copperdb): PriceStats | undefined {
+    return analyzePrices(db.getRecentPrices(WEEK_DAYS));
 }
 
 /** Summary stats over roughly the last month of stored prices. */
-export function monthlyStats(): PriceStats | undefined {
-    return analyzePrices(copperdb.getRecentPrices(MONTH_DAYS));
+export function monthlyStats(db: CopperDb = copperdb): PriceStats | undefined {
+    return analyzePrices(db.getRecentPrices(MONTH_DAYS));
 }
 
 /** Weekly trend as a percentage number. */
-export function weeklyTrend(): number {
-    return trendPct(copperdb.getRecentPrices(WEEK_DAYS));
+export function weeklyTrend(db: CopperDb = copperdb): number {
+    return trendPct(db.getRecentPrices(WEEK_DAYS));
 }
 
 /** Monthly trend as a percentage number. */
-export function monthlyTrend(): number {
-    return trendPct(copperdb.getRecentPrices(MONTH_DAYS));
+export function monthlyTrend(db: CopperDb = copperdb): number {
+    return trendPct(db.getRecentPrices(MONTH_DAYS));
 }

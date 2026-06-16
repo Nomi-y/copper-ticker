@@ -1,20 +1,29 @@
 import { Database } from "bun:sqlite";
 import type { PricePoint } from "./CopperData";
-import { PriceClient } from "./copperPrice";
+import { PriceClient, type PriceSource } from "./copperPrice";
 import { isSameDay } from "date-fns";
 
 /** The kinds of recurring ticker a channel can subscribe to. */
 export const TICKER_TYPES = ['daily', 'weekly', 'monthly'] as const;
 export type TickerType = (typeof TICKER_TYPES)[number];
 
+export interface CopperDbOptions {
+    /** SQLite database to use. Defaults to the file at DATABASE_PATH (or copper.db). */
+    database?: Database;
+    /** Source of price data. Defaults to the live HTTP PriceClient. */
+    priceSource?: PriceSource;
+}
+
 export class CopperDb {
 
     private _db: Database
+    private _priceSource: PriceSource
 
-    constructor() {
+    constructor(options: CopperDbOptions = {}) {
         console.log('Initializing Database');
 
-        this._db = new Database(process.env.DATABASE_PATH || 'copper.db')
+        this._db = options.database ?? new Database(process.env.DATABASE_PATH || 'copper.db')
+        this._priceSource = options.priceSource ?? PriceClient
 
         this.initSubscriptionsTable()
         this._db.run(`
@@ -23,15 +32,16 @@ export class CopperDb {
                    usd_per_pound REAL
                )
                `)
-
-        console.log('Adding recent records...');
-        PriceClient.getCopperData()
-            .then(p => this.addPricePoints(p.serie))
-            .catch(err => console.error('Failed to load initial price history:', err))
     }
 
     db() {
         return this._db
+    }
+
+    /** Fetches recent history from the price source and stores it. */
+    async loadRecentHistory() {
+        const data = await this._priceSource.getCopperData();
+        this.addPricePoints(data.serie);
     }
 
     /**
@@ -82,7 +92,7 @@ export class CopperDb {
 
     async updateDailyPrice() {
         try {
-            const pricehist = await PriceClient.getCopperData();
+            const pricehist = await this._priceSource.getCopperData();
             const latestPrice = pricehist.serie[0];
 
             if (latestPrice) {
@@ -260,3 +270,11 @@ function parseUTC(dateStr: string) {
 }
 
 export const copperdb = new CopperDb()
+
+// Populate recent history on startup. Skipped under test to avoid network access;
+// tests construct their own CopperDb with a stubbed price source.
+if (process.env.NODE_ENV !== 'test') {
+    console.log('Adding recent records...');
+    copperdb.loadRecentHistory()
+        .catch(err => console.error('Failed to load initial price history:', err))
+}

@@ -16,9 +16,9 @@ export const subscribe: BotCommand = {
     execute: async (interaction: ChatInputCommandInteraction) => {
         const channelId = interaction.channelId
 
-        // Pick the explicitly-enabled tickers; with no options given, subscribe to all.
+        // Pick the explicitly-enabled tickers; with no options given, subscribe to daily only.
         const requested = TICKER_TYPES.filter(t => interaction.options.getBoolean(t));
-        const types: TickerType[] = requested.length > 0 ? requested : [...TICKER_TYPES];
+        const types: TickerType[] = requested.length > 0 ? requested : ['daily'];
 
         const added = copperdb.subscribe(channelId, types);
         const already = types.filter(t => !added.includes(t));

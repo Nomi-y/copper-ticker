@@ -1,7 +1,12 @@
 import axios from "axios"
 import { isCopperPriceResponse, type CopperData } from "./CopperData";
 
-export const PriceClient = {
+/** A source of copper price data. Lets callers inject stubs in tests. */
+export interface PriceSource {
+    getCopperData(): Promise<CopperData>;
+}
+
+export const PriceClient: PriceSource = {
     async getCopperData(): Promise<CopperData> {
         try {
             const response = await axios({
