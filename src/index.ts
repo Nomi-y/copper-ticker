@@ -45,8 +45,4 @@ const requestData = Object.values(commands).map(v => v.data.toJSON());
 
 client.login(TOKEN)
 
-export function getClient() {
-    return client
-}
-
 startCopperTicker(client)

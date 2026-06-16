@@ -24,7 +24,7 @@ use \`/copper\` to get the current price.`,
             console.log(`Subscribing channel ${channelid}`)
             copperdb.addChannel(channelid)
             await interaction.reply('This channel has been subscribed to copper price updates.')
-            await tickChannel(channelid)
+            await tickChannel(channelid, interaction.client)
         }
     }
 }

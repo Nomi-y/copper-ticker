@@ -1,6 +1,6 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder, type CommandInteraction } from "discord.js";
 import type { BotCommand } from "./BotCommand";
-import { getTickerMessage, tickChannel } from "../modules/copper_ticker";
+import { getTickerMessage } from "../modules/copper_ticker";
 
 const data = new SlashCommandBuilder()
     .setName('copper')

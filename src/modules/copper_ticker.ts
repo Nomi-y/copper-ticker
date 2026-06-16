@@ -1,6 +1,5 @@
 import type { Client } from "discord.js";
 import { copperdb } from "./copperdb";
-import { getClient } from "..";
 import { sendMessage } from "./messageHelper";
 
 export function startCopperTicker(client: Client) {
@@ -47,16 +46,8 @@ Monthly Trend: ${trend}`
 
 }
 
-export async function tickChannel(channelId: string) {
-    const client = getClient()
-    const channel = await client.channels.fetch(channelId);
-
+export async function tickChannel(channelId: string, client: Client) {
+    console.log(`Ticking channel ${channelId}`)
     const tickerMsg = await getTickerMessage()
-
-    if (channel && channel.isTextBased() && channel.isSendable()) {
-        console.log(`Ticking channel ${channelId}`)
-        await channel.send({
-            content: tickerMsg
-        });
-    }
+    await sendMessage({ content: tickerMsg }, channelId, client)
 }
