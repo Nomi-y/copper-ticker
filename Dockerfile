@@ -11,4 +11,4 @@ COPY . .
 ENV NODE_ENV=production
 ENV DATABASE_PATH=/app/copper.db
 
-CMD ["bun", "run", "index.ts"]
+CMD ["bun", "run", "src/index.ts"]

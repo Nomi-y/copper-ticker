@@ -1,7 +1,7 @@
 import { env } from 'bun'
 import { Client, Events, GatewayIntentBits, REST, Routes } from 'discord.js'
 import { commands } from './commands/commands'
-import { copperTicker, startCopperTicker } from './modules/copper_ticker'
+import { startCopperTicker } from './modules/copper_ticker'
 
 const TOKEN = process.env.TOKEN
 const CLIENT_ID = process.env.CLIENT_ID

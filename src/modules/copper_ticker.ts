@@ -1,6 +1,7 @@
 import type { Client } from "discord.js";
 import { copperdb } from "./copperdb";
 import { getClient } from "..";
+import { sendMessage } from "./messageHelper";
 
 export function startCopperTicker(client: Client) {
     const cron = Bun.cron('0 8 * * *', async () => {
@@ -18,11 +19,9 @@ export function startCopperTicker(client: Client) {
 
             for (const channelId of channels) {
                 try {
-                    const channel = await client.channels.fetch(channelId);
-                    if (channel && channel.isTextBased() && channel.isSendable()) {
-                        await channel.send({ content: tickerMsg });
-                        console.log(`Sent copper update to ${channelId}`);
-                    }
+                    sendMessage({
+                        content: tickerMsg
+                    }, channelId, client)
                 } catch (error) {
                     console.error(`Failed to send to ${channelId}:`, error);
                 }
@@ -36,7 +35,7 @@ export function startCopperTicker(client: Client) {
 
 export async function getTickerMessage() {
 
-    const today = copperdb.getLatestPricePoint()
+    const today = await copperdb.getLatestPricePoint()
     const priceYesterday = copperdb.getOffsetPricePoint(1)?.valor || 0
     const change = (today?.valor || 0) - priceYesterday;
     const sign = change >= 0 ? '+' : '';
@@ -55,24 +54,9 @@ export async function tickChannel(channelId: string) {
     const tickerMsg = await getTickerMessage()
 
     if (channel && channel.isTextBased() && channel.isSendable()) {
+        console.log(`Ticking channel ${channelId}`)
         await channel.send({
             content: tickerMsg
         });
     }
-}
-
-function waitUntil8AMCET(): Promise<void> {
-    return new Promise((resolve) => {
-        const now = new Date();
-        const target = new Date();
-
-        target.setUTCHours(7, 0, 0, 0); // CET = UTC+1
-
-        if (now >= target) {
-            target.setDate(target.getDate() + 1);
-        }
-
-        const delay = target.getTime() - now.getTime();
-        setTimeout(resolve, delay);
-    });
 }

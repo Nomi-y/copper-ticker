@@ -1,12 +1,14 @@
 import { Database } from "bun:sqlite";
 import type { PricePoint } from "./CopperData";
 import { PriceClient } from "./copperPrice";
+import { isSameDay, lastDayOfMonth } from "date-fns";
 
 export class CopperDb {
 
     private _db: Database
 
     constructor() {
+        console.log('Initializing Database');
 
         const db = new Database('copper.db')
         db.run(`
@@ -25,6 +27,8 @@ export class CopperDb {
         this._db = db
 
         try {
+            console.log('Adding recent records...');
+
             const pricehist = PriceClient.getCopperData().then(p => {
                 this.addPricePoints(p.serie)
             })
@@ -46,6 +50,7 @@ export class CopperDb {
             if (latestPrice) {
                 this.addPricePoint(latestPrice);
                 console.log(`Updated daily price: ${latestPrice.fecha} = ${latestPrice.valor}`);
+                return latestPrice
             } else {
                 console.warn('No price data received');
             }
@@ -60,6 +65,8 @@ export class CopperDb {
                 'INSERT OR IGNORE INTO copper_subscriptions (channel_id) VALUES (?)',
                 [channelid]
             );
+            console.log(`Subscribed channel ${channelid}: ${result.changes > 0}`);
+
             // changes > 0 means a row was inserted, changes === 0 means it already existed
             return result.changes > 0;
         } catch (error) {
@@ -75,6 +82,8 @@ export class CopperDb {
                 'DELETE FROM copper_subscriptions WHERE channel_id = ?',
                 [channelid]
             );
+
+            console.log(`Unsubscribed channel ${channelid}: ${result.changes > 0}`);
             // changes > 0 means a row was deleted, changes === 0 means it didn't exist
             return result.changes > 0;
         } catch (error) {
@@ -135,13 +144,32 @@ export class CopperDb {
         // `, [pricePoint.fecha, pricePoint.valor]);
     }
 
-    getLatestPricePoint(): PricePoint | undefined {
+    async getLatestPricePoint(): Promise<PricePoint | undefined> {
         const row = this._db.query(`
         SELECT date, usd_per_pound FROM copper_hist 
         ORDER BY date DESC LIMIT 1
     `).get() as { date: string; usd_per_pound: number } | undefined;
 
         if (!row) return undefined;
+
+        const date = parseUTC(row.date)
+        const today = new Date()
+
+        const todayUTC = new Date(Date.UTC(
+            today.getFullYear(),
+            today.getMonth(),
+            today.getDate()
+        ));
+
+        if (!isSameDay(date, todayUTC)) {
+            console.log('Latest price point is out of date.');
+            const updated = await this.updateDailyPrice()
+            if (!updated) return
+            return {
+                fecha: updated.fecha,
+                valor: updated.valor
+            }
+        }
 
         return {
             fecha: row.date,
@@ -224,6 +252,11 @@ export class CopperDb {
     }
 
 
+}
+
+function parseUTC(dateStr: string) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(Date.UTC(y!, m! - 1, d));
 }
 
 export const copperdb = new CopperDb()
