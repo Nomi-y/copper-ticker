@@ -3,6 +3,10 @@ import type { PricePoint } from "./CopperData";
 import { PriceClient } from "./copperPrice";
 import { isSameDay } from "date-fns";
 
+/** The kinds of recurring ticker a channel can subscribe to. */
+export const TICKER_TYPES = ['daily', 'weekly', 'monthly'] as const;
+export type TickerType = (typeof TICKER_TYPES)[number];
+
 export class CopperDb {
 
     private _db: Database
@@ -10,21 +14,15 @@ export class CopperDb {
     constructor() {
         console.log('Initializing Database');
 
-        const db = new Database(process.env.DATABASE_PATH || 'copper.db')
-        db.run(`
-               CREATE TABLE IF NOT EXISTS copper_subscriptions (
-                   channel_id TEXT PRIMARY KEY,
-                   subscribed_at INTEGER DEFAULT (unixepoch())
-               )
-               `)
+        this._db = new Database(process.env.DATABASE_PATH || 'copper.db')
 
-        db.run(`
+        this.initSubscriptionsTable()
+        this._db.run(`
                CREATE TABLE IF NOT EXISTS copper_hist (
                    date TEXT PRIMARY KEY,
                    usd_per_pound REAL
                )
                `)
-        this._db = db
 
         console.log('Adding recent records...');
         PriceClient.getCopperData()
@@ -34,6 +32,52 @@ export class CopperDb {
 
     db() {
         return this._db
+    }
+
+    /**
+     * Creates the subscriptions table, migrating the legacy single-row-per-channel
+     * layout (channel_id PRIMARY KEY) to the multi-ticker layout if necessary.
+     * Existing channels are carried over as 'daily' subscribers.
+     */
+    private initSubscriptionsTable() {
+        const columns = this._db
+            .query(`PRAGMA table_info(copper_subscriptions)`)
+            .all() as { name: string }[];
+        const tableExists = columns.length > 0;
+        const hasTickerType = columns.some(c => c.name === 'ticker_type');
+
+        if (tableExists && !hasTickerType) {
+            console.log('Migrating copper_subscriptions to multi-ticker schema...');
+            const legacy = this._db
+                .query(`SELECT channel_id FROM copper_subscriptions`)
+                .all() as { channel_id: string }[];
+
+            this._db.run(`ALTER TABLE copper_subscriptions RENAME TO copper_subscriptions_legacy`);
+            this.createSubscriptionsTable();
+
+            const insert = this._db.prepare(
+                `INSERT OR IGNORE INTO copper_subscriptions (channel_id, ticker_type) VALUES (?, 'daily')`
+            );
+            const migrate = this._db.transaction((rows: { channel_id: string }[]) => {
+                for (const row of rows) insert.run(row.channel_id);
+            });
+            migrate(legacy);
+
+            this._db.run(`DROP TABLE copper_subscriptions_legacy`);
+        } else {
+            this.createSubscriptionsTable();
+        }
+    }
+
+    private createSubscriptionsTable() {
+        this._db.run(`
+               CREATE TABLE IF NOT EXISTS copper_subscriptions (
+                   channel_id TEXT NOT NULL,
+                   ticker_type TEXT NOT NULL,
+                   subscribed_at INTEGER DEFAULT (unixepoch()),
+                   PRIMARY KEY (channel_id, ticker_type)
+               )
+               `)
     }
 
     async updateDailyPrice() {
@@ -53,56 +97,64 @@ export class CopperDb {
         }
     }
 
-    addChannel(channelid: string): boolean {
-        try {
-            const result = this._db.run(
-                'INSERT OR IGNORE INTO copper_subscriptions (channel_id) VALUES (?)',
-                [channelid]
-            );
-            console.log(`Subscribed channel ${channelid}: ${result.changes > 0}`);
+    /**
+     * Subscribes a channel to the given ticker types. Idempotent — types the
+     * channel is already subscribed to are skipped. Returns the types that were
+     * newly added.
+     */
+    subscribe(channelId: string, types: TickerType[]): TickerType[] {
+        const insert = this._db.prepare(
+            'INSERT OR IGNORE INTO copper_subscriptions (channel_id, ticker_type) VALUES (?, ?)'
+        );
+        const added: TickerType[] = [];
+        const run = this._db.transaction((ts: TickerType[]) => {
+            for (const type of ts) {
+                if (insert.run(channelId, type).changes > 0) added.push(type);
+            }
+        });
+        run(types);
 
-            // changes > 0 means a row was inserted, changes === 0 means it already existed
-            return result.changes > 0;
-        } catch (error) {
-            // In case of unexpected error, return false
-            console.error('Failed to add channel:', error);
-            return false;
-        }
+        console.log(`Subscribed channel ${channelId} to [${added.join(', ')}]`);
+        return added;
     }
 
-    removeChannel(channelid: string): boolean {
-        try {
-            const result = this._db.run(
-                'DELETE FROM copper_subscriptions WHERE channel_id = ?',
-                [channelid]
-            );
+    /**
+     * Unsubscribes a channel from the given ticker types. Returns the types that
+     * were actually removed (i.e. the channel was subscribed to them).
+     */
+    unsubscribe(channelId: string, types: TickerType[]): TickerType[] {
+        const remove = this._db.prepare(
+            'DELETE FROM copper_subscriptions WHERE channel_id = ? AND ticker_type = ?'
+        );
+        const removed: TickerType[] = [];
+        const run = this._db.transaction((ts: TickerType[]) => {
+            for (const type of ts) {
+                if (remove.run(channelId, type).changes > 0) removed.push(type);
+            }
+        });
+        run(types);
 
-            console.log(`Unsubscribed channel ${channelid}: ${result.changes > 0}`);
-            // changes > 0 means a row was deleted, changes === 0 means it didn't exist
-            return result.changes > 0;
-        } catch (error) {
-            // In case of unexpected error, return false
-            console.error('Failed to remove channel:', error);
-            return false;
-        }
+        console.log(`Unsubscribed channel ${channelId} from [${removed.join(', ')}]`);
+        return removed;
     }
 
-    isSubscribed(channelid: string): boolean {
-        const result = this._db.query(
-            'SELECT COUNT(*) as count FROM copper_subscriptions WHERE channel_id = ?'
-        ).get(channelid) as { count: number };
-
-        return result.count > 0;
-    }
-
-    getSubscriptions(): string[] {
-        const rows = this._db.query(`
-        SELECT channel_id FROM copper_subscriptions
-    `).all() as { channel_id: string }[];
+    /** All channel IDs subscribed to a given ticker type. */
+    getSubscribers(type: TickerType): string[] {
+        const rows = this._db
+            .query('SELECT channel_id FROM copper_subscriptions WHERE ticker_type = ?')
+            .all(type) as { channel_id: string }[];
 
         return rows.map(row => row.channel_id);
     }
 
+    /** The ticker types a given channel is currently subscribed to. */
+    getChannelSubscriptions(channelId: string): TickerType[] {
+        const rows = this._db
+            .query('SELECT ticker_type FROM copper_subscriptions WHERE channel_id = ?')
+            .all(channelId) as { ticker_type: TickerType }[];
+
+        return rows.map(row => row.ticker_type);
+    }
 
     getPricePoint(dateString: string): PricePoint | undefined {
         const row = this._db.query(`
@@ -117,30 +169,16 @@ export class CopperDb {
         };
     }
 
-
     addPricePoint(pricePoint: PricePoint) {
-        // Option 1: INSERT OR REPLACE (overwrites if exists)
         this._db.run(
             'INSERT OR REPLACE INTO copper_hist (date, usd_per_pound) VALUES (?, ?)',
             [pricePoint.fecha, pricePoint.valor]
         );
-
-        // Option 2: INSERT OR IGNORE (skips if exists)
-        // this._db.run(
-        //     'INSERT OR IGNORE INTO copper_hist (date, usd_per_pound) VALUES (?, ?)',
-        //     [pricePoint.fecha, pricePoint.valor]
-        // );
-
-        // Option 3: Explicit upsert (update if exists, insert if not)
-        // this._db.run(`
-        //     INSERT INTO copper_hist (date, usd_per_pound) VALUES (?, ?)
-        //     ON CONFLICT(date) DO UPDATE SET usd_per_pound = excluded.usd_per_pound
-        // `, [pricePoint.fecha, pricePoint.valor]);
     }
 
     async getLatestPricePoint(): Promise<PricePoint | undefined> {
         const row = this._db.query(`
-        SELECT date, usd_per_pound FROM copper_hist 
+        SELECT date, usd_per_pound FROM copper_hist
         ORDER BY date DESC LIMIT 1
     `).get() as { date: string; usd_per_pound: number } | undefined;
 
@@ -173,7 +211,7 @@ export class CopperDb {
 
     getOffsetPricePoint(offsetDays: number = 0): PricePoint | undefined {
         const row = this._db.query(`
-        SELECT date, usd_per_pound FROM copper_hist 
+        SELECT date, usd_per_pound FROM copper_hist
         ORDER BY date DESC LIMIT 1 OFFSET ?
     `).get(offsetDays) as { date: string; usd_per_pound: number } | undefined;
 
@@ -185,17 +223,18 @@ export class CopperDb {
         };
     }
 
-    getLast30Days(): PricePoint[] {
+    /** The most recent `limit` price points in chronological order (oldest first). */
+    getRecentPrices(limit: number): PricePoint[] {
         const rows = this._db.query(`
-        SELECT date, usd_per_pound FROM copper_hist 
-        ORDER BY date DESC 
-        LIMIT 30
-    `).all() as { date: string; usd_per_pound: number }[];
+        SELECT date, usd_per_pound FROM copper_hist
+        ORDER BY date DESC
+        LIMIT ?
+    `).all(limit) as { date: string; usd_per_pound: number }[];
 
         return rows.map(row => ({
             fecha: row.date,
             valor: row.usd_per_pound
-        })).reverse(); // Reverse to get chronological order
+        })).reverse();
     }
 
     // For initial population of 30 days of history
@@ -213,39 +252,6 @@ export class CopperDb {
 
         transaction(pricePoints);
     }
-
-    getPriceTrend(): string {
-        // Get latest price
-        const latest = this._db.query(`
-        SELECT usd_per_pound FROM copper_hist 
-        ORDER BY date DESC LIMIT 1
-    `).get() as { usd_per_pound: number } | undefined;
-
-        if (!latest) return "0.00%";
-
-        // Try to get price from 30 days ago (offset 29)
-        let comparisonPrice = this._db.query(`
-        SELECT usd_per_pound FROM copper_hist 
-        ORDER BY date DESC LIMIT 1 OFFSET 29
-    `).get() as { usd_per_pound: number } | undefined;
-
-        // If less than 30 entries, get the oldest available
-        if (!comparisonPrice) {
-            comparisonPrice = this._db.query(`
-            SELECT usd_per_pound FROM copper_hist 
-            ORDER BY date ASC LIMIT 1
-        `).get() as { usd_per_pound: number } | undefined;
-        }
-
-        if (!comparisonPrice) return "0.00%";
-
-        const change = ((latest.usd_per_pound - comparisonPrice.usd_per_pound) / comparisonPrice.usd_per_pound) * 100;
-        const sign = change >= 0 ? "▲ +" : "▼ ";
-
-        return `${sign}${change.toFixed(2)}%`;
-    }
-
-
 }
 
 function parseUTC(dateStr: string) {
