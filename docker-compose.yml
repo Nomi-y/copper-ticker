@@ -1,9 +1,11 @@
 services:
   copper-bot:
-    build: .
+    # Pull the published image instead of building locally so Watchtower can
+    # auto-update it. CI publishes `latest` on every push to main.
+    image: ghcr.io/nomi-y/copper-ticker:latest
     container_name: copper-price-bot
     restart: unless-stopped
-    
+
     volumes:
       - ./copper.db:/app/copper.db
 
@@ -13,11 +15,22 @@ services:
     environment:
       - NODE_ENV=production
       - DATABASE_PATH=/app/copper.db
-    
+
     # Bun runs faster with these settings
     init: true
     stop_grace_period: 30s
-    
+
+    networks:
+      - copper-network
+
+  # Polls GHCR every 60s and recreates copper-bot when a new `latest` is pushed.
+  watchtower:
+    image: containrrr/watchtower
+    container_name: watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --interval 60 --cleanup
     networks:
       - copper-network
 
