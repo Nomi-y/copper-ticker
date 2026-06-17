@@ -6,15 +6,17 @@ services:
     container_name: copper-price-bot
     restart: unless-stopped
 
+    # The database lives in a named volume (not exposed to the host) so it
+    # survives container recreation when Watchtower pulls a new image.
     volumes:
-      - ./copper.db:/app/copper.db
+      - copper-db:/data
 
     # TOKEN and CLIENT_ID are read from .env and required at startup.
     env_file:
       - .env
     environment:
       - NODE_ENV=production
-      - DATABASE_PATH=/app/copper.db
+      - DATABASE_PATH=/data/copper.db
 
     # Bun runs faster with these settings
     init: true
@@ -30,9 +32,17 @@ services:
     restart: unless-stopped
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+    # The bundled Docker client otherwise negotiates an API version the modern
+    # daemon rejects ("client version 1.25 is too old"). Pin it to the daemon's
+    # minimum supported version.
+    environment:
+      - DOCKER_API_VERSION=1.40
     command: --interval 60 --cleanup
     networks:
       - copper-network
+
+volumes:
+  copper-db:
 
 networks:
   copper-network:
